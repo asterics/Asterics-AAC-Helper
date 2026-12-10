@@ -20,9 +20,9 @@ def voices():
     return jsonify(voices)
 
 
-@app.route('/tts/speak/<text>/', methods=['POST', 'GET'])
-@app.route('/tts/speak/<text>/<providerId>/', methods=['POST', 'GET'])
-@app.route('/tts/speak/<text>/<providerId>/<voiceId>', methods=['POST', 'GET'])
+@app.route('/tts/speak/<path:text>/', methods=['POST', 'GET'])
+@app.route('/tts/speak/<path:text>/<providerId>/', methods=['POST', 'GET'])
+@app.route('/tts/speak/<path:text>/<providerId>/<voiceId>', methods=['POST', 'GET'])
 def speak(text, providerId="", voiceId=""):
     text = unquote(text).lower()
     providerId = unquote(providerId)
@@ -30,9 +30,9 @@ def speak(text, providerId="", voiceId=""):
     speechManager.speak(text, providerId, voiceId)
     return jsonify(True)
 
-@app.route('/tts/speakdata/<text>/', methods=['POST', 'GET'])
-@app.route('/tts/speakdata/<text>/<providerId>/', methods=['POST', 'GET'])
-@app.route('/tts/speakdata/<text>/<providerId>/<voiceId>', methods=['POST', 'GET'])
+@app.route('/tts/speakdata/<path:text>/', methods=['POST', 'GET'])
+@app.route('/tts/speakdata/<path:text>/<providerId>/', methods=['POST', 'GET'])
+@app.route('/tts/speakdata/<path:text>/<providerId>/<voiceId>', methods=['POST', 'GET'])
 def speakData(text, providerId="", voiceId=""):
     text = unquote(text).lower()
     providerId = unquote(providerId)
@@ -42,7 +42,7 @@ def speakData(text, providerId="", voiceId=""):
     response.headers.set('Content-Type', 'application/octet-stream')
     return response
 
-@app.route('/tts/cache/<text>/<providerId>/<voiceId>', methods=['POST', 'GET'])
+@app.route('/tts/cache/<path:text>/<providerId>/<voiceId>', methods=['POST', 'GET'])
 def cacheData(text, providerId="", voiceId=""):
     if not config.cacheData:
         return jsonify(False)
