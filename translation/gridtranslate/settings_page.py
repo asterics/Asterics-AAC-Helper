@@ -1,11 +1,11 @@
 """Settings: choice of the translation service and management of the language models."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QFormLayout, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QProgressBar, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from . import models
+from . import models, nllb
 from .languages import language_name
 from .providers import PROVIDERS, create_provider
 from .widgets import button, card, label, set_state
@@ -64,6 +64,30 @@ class ServicePage(QWidget):
         for edit in (self.key, self.url, self.model):
             edit.textEdited.connect(lambda _: self._store())
         self.remember.toggled.connect(lambda _: self._store())
+
+        # NLLB: choice and download of the model
+        self.nllb_combo = QComboBox()
+        for v in nllb.VARIANTS.values():
+            self.nllb_combo.addItem(v.name, v.id)
+        self.nllb_combo.activated.connect(lambda _: self._nllb_chosen())
+        self.nllb_info = label("", "muted", wrap=True)
+        self.nllb_button = button("", self._nllb_action)
+        self.nllb_progress = QProgressBar()
+        self.nllb_cancel = button("Cancel", lambda: self.models_page and self.models_page.stop())
+        nllb_row = QHBoxLayout()
+        nllb_row.setContentsMargins(0, 0, 0, 0)
+        nllb_row.addWidget(self.nllb_combo)
+        nllb_row.addWidget(self.nllb_button)
+        nllb_row.addWidget(self.nllb_progress, 1)
+        nllb_row.addWidget(self.nllb_cancel)
+        nllb_row.addStretch()
+        self.nllb_widget = QWidget()
+        nllb_box = QVBoxLayout(self.nllb_widget)
+        nllb_box.setContentsMargins(0, 0, 0, 0)
+        nllb_box.addLayout(nllb_row)
+        nllb_box.addWidget(self.nllb_info)
+        self.form.addRow("Model", self.nllb_widget)
+        self.models_page = None  # set by SettingsPage, runs the downloads
 
         self.test = button("Test connection", self._test)
         self.models_button = button("Manage language models…", self.open_models.emit)
@@ -132,8 +156,11 @@ class ServicePage(QWidget):
         self.form.setRowVisible(self.key_widget, bool(cls.key_label))
         self.form.setRowVisible(self.remember, bool(cls.key_label))
         self.form.setRowVisible(self.url, bool(cls.default_url))
-        self.form.setRowVisible(self.model, bool(cls.default_model))
-        self.test.setVisible(not cls.offline)
+        self.form.setRowVisible(self.model, bool(cls.default_model) and pid != "nllb")
+        self.form.setRowVisible(self.nllb_widget, pid == "nllb")
+        if pid == "nllb":
+            self._show_nllb()
+        self.test.setVisible(not cls.offline or pid == "nllb")
         self.models_button.setVisible(pid == "libretranslate")
         self.test_result.setText("")
 
@@ -151,6 +178,58 @@ class ServicePage(QWidget):
         self.languages.addItems([f"{language_name(c)} ({c})" for c in codes])
         self._filter(self.search.text())
 
+    # ---------- NLLB model ----------
+
+    def _nllb_variant(self):
+        return nllb.variant(self.settings.for_provider("nllb").get("model")).id
+
+    def _nllb_busy(self):
+        page = self.models_page
+        return bool(page and page.busy and page.worker.action.startswith("nllb"))
+
+    def _show_nllb(self):
+        v = nllb.variant(self._nllb_variant())
+        self.nllb_combo.setCurrentIndex(self.nllb_combo.findData(v.id))
+        installed = nllb.is_installed(v.id)
+        busy = self.models_page.busy if self.models_page else False
+        downloading = self._nllb_busy()
+        self.nllb_combo.setEnabled(not busy)
+        self.nllb_button.setText("Remove" if installed else "Download and install")
+        self.nllb_button.setVisible(not downloading)
+        self.nllb_button.setEnabled(not busy and not (self.models_page and self.models_page.locked))
+        self.nllb_progress.setVisible(downloading)
+        self.nllb_cancel.setVisible(downloading)
+        if downloading:
+            state, text = "muted", f"Downloading {v.name}… ({v.download_size / 1e9:.1f} GB)"
+        elif installed:
+            state, text = "good", f"✓ Installed. {v.describe()}"
+        else:
+            state, text = "warn", f"Not installed. {v.describe()}"
+        set_state(self.nllb_info, state, text)
+
+    def _nllb_chosen(self):
+        self.settings.for_provider("nllb")["model"] = self.nllb_combo.currentData()
+        self.settings.save()
+        nllb.release()
+        self._show_nllb()
+        self.changed.emit()
+
+    def _nllb_action(self):
+        if not self.models_page:
+            return
+        v = nllb.variant(self._nllb_variant())
+        if nllb.is_installed(v.id):
+            question = f"Remove the NLLB model {v.name}?\n\nThis frees {v.download_size / 1e9:.1f} GB. You can download it again later."
+            if QMessageBox.question(self, "Remove NLLB model", question) == QMessageBox.Yes:
+                self.models_page.start("nllb-remove", [v.id])
+        else:
+            self.models_page.start("nllb-install", [v.id])
+
+    def nllb_progress_changed(self, code, percent):
+        if self._nllb_busy():
+            self.nllb_progress.setRange(0, 100 if percent else 0)
+            self.nllb_progress.setValue(percent)
+
     def _filter(self, text):
         for i in range(self.languages.count()):
             item = self.languages.item(i)
@@ -161,6 +240,8 @@ class ServicePage(QWidget):
             return
         options = self.settings.for_provider(self.current())
         for name, edit in (("api_key", self.key), ("url", self.url), ("model", self.model)):
+            if name == "model" and self.current() == "nllb":
+                continue  # chosen with its own box
             value = edit.text().strip()
             if value:
                 options[name] = value
@@ -337,9 +418,10 @@ class ModelsPage(QWidget):
             self.status.setText("Cancelling…")
 
     def _progress(self, code, percent):
-        verb = "Removing" if self.worker.action == "remove" else "Installing"
+        verb = "Removing" if self.worker.action.endswith("remove") else "Installing"
+        name = f"the NLLB model {nllb.variant(code).name}" if self.worker.action.startswith("nllb") else language_name(code)
         if not self.worker.cancelled:
-            self.status.setText(f"{verb} {language_name(code)}…")
+            self.status.setText(f"{verb} {name}…")
         self.progress.setRange(0, 100 if percent else 0)
         self.progress.setValue(percent)
         self.progressed.emit(code, percent)
@@ -368,6 +450,8 @@ class SettingsPage(QWidget):
         self.tabs.addTab(self.services, "Translation service")
         self.tabs.addTab(self.models, "Language models")
         self.services.open_models.connect(self.show_models)
+        self.services.models_page = self.models
+        self.models.progressed.connect(self.services.nllb_progress_changed)
         self.models.changed.connect(self.services.refresh)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 16)

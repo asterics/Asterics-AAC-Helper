@@ -77,7 +77,7 @@ the connection and see all supported languages.
 | Google Translate | free | Google | unofficial access that Google may block at any time |
 | DeepL | free or paid plan, API key | DeepL | high quality for the larger European languages |
 | OpenAI | paid, API key | OpenAI | also works with compatible services at another address |
-| NLLB-200 (Meta) | – | – | **planned**, about 200 languages, non-commercial use only |
+| NLLB-200 (Meta) | free | nobody, works offline | about 200 languages, also rare ones; non-commercial use only |
 
 API keys are only stored if you tick *Remember the key*. They are then saved unencrypted in your user folder.
 Instead, you can set the environment variable `DEEPL_API_KEY`, `OPENAI_API_KEY` or `LIBRETRANSLATE_API_KEY`.
@@ -88,6 +88,27 @@ Under *Settings → Language models* you can install and remove languages for Li
 via English, so German → Albanian needs the models for German and Albanian. The models are shared with other programs
 that use Argos Translate, such as a LibreTranslate server on the same computer.
 
+## NLLB-200
+
+NLLB-200 (“No Language Left Behind”) by Meta translates directly between about 200 languages. Its model is downloaded
+once, under *Settings → Translation service → NLLB-200*, or with *Download and install* on the main page:
+
+| Model | Download | Memory needed | Speed (one text) |
+|---|---|---|---|
+| Standard (1.3B), recommended | 1.4 GB | about 2.5 GB | about 0.2 s (a grid of 940 texts: 1.5 min) |
+| Large (3.3B) | 3.4 GB | about 6 GB | about 0.5 s (a grid of 940 texts: 4 min) |
+
+Good to know:
+
+- The licence of the model (CC-BY-NC 4.0) allows only **non-commercial** use.
+- NLLB was trained on sentences. For single words it sometimes invents a phrase (“Apfel” → “Fruit and nuts”); the app
+  detects most of these cases and translates the word again. It also likes to add articles (“Garten” → “el jardín”).
+  The large model is not generally better: in a test with 40 German labels it was better for some
+  (“Saft” → “Lëng”) and worse for others (“Igel” → “Freshwater fish”).
+  As with every service: let a speaker check the result.
+- The models are the CTranslate2 versions of the OpenNMT project, stored in `~/.local/share/translategrid/nllb`
+  (Windows: `%LOCALAPPDATA%\translategrid\nllb`). Downloads are checked with checksums.
+
 ## For developers
 
 | File | Content |
@@ -96,6 +117,7 @@ that use Argos Translate, such as a LibreTranslate server on the same computer.
 | `gridtranslate/gridfile.py` | reading and writing `.grd` files |
 | `gridtranslate/providers.py` | translation services |
 | `gridtranslate/models.py` | LibreTranslate language models |
+| `gridtranslate/nllb.py` | NLLB-200 model: download and translation |
 | `gridtranslate/languages.py` | language names and supported languages |
 | `gridtranslate/app.py`, `settings_page.py` | user interface |
 

@@ -1,11 +1,12 @@
 """Tests without internet, language models or window. Run in the translation folder: python -m unittest"""
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from gridtranslate import providers
+from gridtranslate import nllb, providers
 from gridtranslate.gridfile import GridFile, choose_source, find_suspicious
 from gridtranslate.languages import GOOGLE_LANGUAGES, NLLB_LANGUAGES, LANGUAGE_NAMES, canonical, is_language_code
 from gridtranslate.settings import Settings
@@ -115,7 +116,55 @@ class ProviderTest(unittest.TestCase):
     def test_problem(self):
         with mock.patch.dict("os.environ", clear=True):
             self.assertIn("API key", providers.DeepL().problem())
-        self.assertTrue(providers.NLLB().problem())
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(nllb, "data_dir", lambda: Path(folder)):
+            self.assertIn("not installed", providers.NLLB().problem())
+
+
+class NLLBTest(unittest.TestCase):
+    def test_codes(self):
+        self.assertEqual([nllb.to_flores(c) for c in ("de", "de-AT", "sq", "zh-tw")],
+                         ["deu_Latn", "deu_Latn", "als_Latn", "zho_Hant"])
+        self.assertIsNone(nllb.to_flores("xx"))
+
+    def test_invented_phrases_are_replaced(self):
+        answers = {
+            "Apfel": ["Fruit and nuts"], '"Apfel"': ['"Bananas and apples"', '"apple"'],
+            "Hallo": ["How are you ?"], '"Hallo"': ['"Hello, how are you?', "What's up?"],
+            "Wie geht es dir?": ["- How are you? - Good."],
+            "Ich möchte spielen": ["I want to play"],
+            "Saft": ["Fruit and nuts"], '"Saft"': ['"Juice\' means', 'Juice" means'],
+        }
+        with mock.patch.object(nllb, "_run", lambda text, *a, **k: answers[text]):
+            self.assertEqual(nllb.translate_text("Apfel", "de", "en"), "apple")
+            self.assertEqual(nllb.translate_text("Hallo", "de", "en"), "What's up?")
+            self.assertEqual(nllb.translate_text("Wie geht es dir?", "de", "en"), "How are you?")
+            self.assertEqual(nllb.translate_text("Ich möchte spielen", "de", "en"), "I want to play")
+            self.assertEqual(nllb.translate_text("Saft", "de", "en"), "Juice")
+            with self.assertRaises(nllb.ModelError):
+                nllb.translate_text("Hallo", "de", "xx")
+            # single letters are not sent to the model
+            self.assertEqual(providers.NLLB().translate("A", "de", "en"), "A")
+
+    def test_download_is_checked(self):
+        class Response:
+            def __init__(self, data):
+                self.data = [data, b""]
+            def read(self, _):
+                return self.data.pop(0)
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "model.bin"
+            with mock.patch("urllib.request.urlopen", lambda *a, **k: Response(b"abc")):
+                with self.assertRaises(nllb.ModelError):
+                    nllb._download("https://x", target, 4, "", lambda d: None, lambda: False)  # too short
+                with self.assertRaises(nllb.ModelError):
+                    nllb._download("https://x", target, 3, "0" * 64, lambda d: None, lambda: False)  # checksum
+                self.assertEqual(list(Path(folder).iterdir()), [])
+                nllb._download("https://x", target, 3, hashlib.sha256(b"abc").hexdigest(), lambda d: None, lambda: False)
+                self.assertEqual(target.read_bytes(), b"abc")
 
 
 class OtherTest(unittest.TestCase):
