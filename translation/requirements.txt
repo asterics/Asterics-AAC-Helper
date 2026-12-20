@@ -1,0 +1,7 @@
+# User interface
+PySide6-Essentials>=6.6,<7
+# LibreTranslate's translation engine (offline translation)
+argos-translate-lt>=1.12,<2
+# Google Translate
+deep-translator>=1.11,<2
+requests>=2.31

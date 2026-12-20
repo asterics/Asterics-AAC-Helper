@@ -8,3 +8,5 @@ credentials.py
 *.pyc
 *.json
 *.onnx
+.venv-*/
+__pycache__/
