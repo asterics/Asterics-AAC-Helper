@@ -175,6 +175,10 @@ python translateGrid.py backup.grd \
 - `--keeponly "de,en,es"`  
   Remove all languages from the `.grd` file except those listed
 
+- `--source de`  
+  Preferred source language. Useful if, for example, the English labels in the file are unreliable.  
+  Entries without text in this language fall back to the default order
+
 ### Provider selection
 
 - `--provider google|libretranslate|deepl|openai`  
@@ -379,7 +383,12 @@ The help output includes all supported codes and language names for the default 
 ## Notes and limitations
 
 - Google via `deep-translator` is unofficial and may occasionally fail or rate-limit.
-- Public LibreTranslate instances often reject automated traffic.
+- Public LibreTranslate instances often reject automated traffic. A local server needs no API key:
+  `pip install libretranslate`, then `libretranslate --load-only de,en,es,sq`, and use
+  `--provider libretranslate --api-url http://localhost:5000/translate`
+- LibreTranslate translates most language pairs via English. Short labels (up to 3 words) are sent to the
+  English -> target step in lowercase, because capitalised single words are often not translated.
+  Unusable results are reported as failed and left empty.
 - DeepL and OpenAI require API keys.
 - The script assumes `.grd` files follow the Asterics AAC JSON structure.
 - Translation quality depends on the provider.

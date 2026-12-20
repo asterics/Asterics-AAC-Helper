@@ -216,7 +216,10 @@ def looks_like_translation_map(value: Any) -> bool:
     return len(lang_like) > 0 and len(lang_like) == len(keys)
 
 
-def choose_source_translation(translations: Dict[str, Any], preferred=("en", "en-us", "en-gb", "de")):
+DEFAULT_SOURCE_LANGS = ("en", "en-us", "en-gb", "de")
+
+
+def choose_source_translation(translations: Dict[str, Any], preferred=DEFAULT_SOURCE_LANGS):
     normalized = {normalize_lang(k): v for k, v in translations.items()}
     for lang in preferred:
         if lang in normalized and isinstance(normalized[lang], str) and normalized[lang].strip():
@@ -225,6 +228,49 @@ def choose_source_translation(translations: Dict[str, Any], preferred=("en", "en
         if isinstance(v, str) and v.strip():
             return k, v
     return None, None
+
+
+def choose_wordform_template(by_lang: Dict[str, List[Dict[str, Any]]], source_lang: Optional[str] = None):
+    if source_lang and by_lang.get(source_lang):
+        return by_lang[source_lang][0]
+    for wf_list in by_lang.values():
+        if wf_list:
+            return wf_list[0]
+    return None
+
+
+# Names that are translated worse in lowercase or become ambiguous (march, may).
+ENGLISH_KEEP_CASE = {
+    "I", "I'm", "I'll", "I'd", "I've",
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    "January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December",
+    "Christmas", "Easter", "Thanksgiving", "Halloween",
+}
+
+
+def is_short_label(text: str) -> bool:
+    words = text.split()
+    return 0 < len(words) <= 3 and not any(c in text for c in ".!?:;\n_") and any(c.isalpha() for c in text)
+
+
+def lowercase_english_label(text: str) -> str:
+    """Lowercase capitalised words ("Fir tree" -> "fir tree"), but keep acronyms, "I", months and weekdays."""
+    return " ".join(
+        w if w in ENGLISH_KEEP_CASE or not w.istitle() else w.lower()
+        for w in text.split()
+    )
+
+
+def is_unusable_translation(source_text: str, result: str) -> bool:
+    """Detect known model garbage ("unit-format") and lost numbers ("Story 12" -> "Story")."""
+    if not result.strip() or "unit-format" in result.lower():
+        return True
+    return any(c.isdigit() for c in source_text) and not any(c.isdigit() for c in result)
+
+
+def capitalize_first(text: str) -> str:
+    return text[:1].upper() + text[1:]
 
 
 def collect_used_languages(obj: Any, langs: Set[str]) -> None:
@@ -586,10 +632,41 @@ class Translator:
         return self._request_with_retries(do_request)
 
     def _translate_libretranslate(self, text: str, source_lang: str, target_lang: str) -> str:
+        # LibreTranslate goes through English for most language pairs, and its models
+        # often fail on capitalised single words ("Hedgehog" stays untranslated).
+        # Short labels are therefore sent to the English -> target step in lowercase,
+        # and with the original capitalisation if that gives no usable result.
+        src, dst = base_lang(source_lang), base_lang(target_lang)
+        if dst == "en" or not is_short_label(text):
+            result = self._libretranslate_request(text, src, dst)
+            if is_unusable_translation(text, result):
+                raise ValueError(f"unusable translation result: '{result}'")
+            return result
+
+        english = text
+        if src != "en":
+            key = (text, src, "en")
+            if key not in self.cache:
+                self.cache[key] = self._libretranslate_request(text, src, "en")
+            english = self.cache[key]
+
+        usable = []
+        for candidate in dict.fromkeys((lowercase_english_label(english), english)):
+            result = self._libretranslate_request(candidate, "en", dst)
+            if is_unusable_translation(text, result):
+                continue
+            usable.append(result)
+            if result.strip().lower() != candidate.strip().lower():
+                break  # really translated, not just copied
+        if not usable:
+            raise ValueError(f"unusable translation result for '{text}'")
+        return capitalize_first(usable[-1]) if text[:1].isupper() else usable[-1]
+
+    def _libretranslate_request(self, text: str, source_lang: str, target_lang: str) -> str:
         payload = {
             "q": text,
-            "source": base_lang(source_lang),
-            "target": base_lang(target_lang),
+            "source": source_lang,
+            "target": target_lang,
             "format": "text",
         }
         if self.api_key:
@@ -691,12 +768,14 @@ def count_translation_tasks(
     selected_langs: Optional[Set[str]] = None,
     translate_wordforms: bool = True,
     parent_key: str = "",
+    source: Optional[str] = None,
 ) -> int:
     total = 0
+    preferred = (source,) + DEFAULT_SOURCE_LANGS if source else DEFAULT_SOURCE_LANGS
     if isinstance(obj, dict):
         if should_fill_dict(parent_key, obj):
             normalized_map = {normalize_lang(k): v for k, v in obj.items()}
-            source_lang, source_text = choose_source_translation(normalized_map)
+            source_lang, source_text = choose_source_translation(normalized_map, preferred)
             if source_text:
                 for lang in used_langs:
                     if selected_langs and normalize_lang(lang) not in selected_langs:
@@ -713,11 +792,7 @@ def count_translation_tasks(
                     if lang:
                         by_lang.setdefault(lang, []).append(wf)
 
-            template = None
-            for wf_list in by_lang.values():
-                if wf_list:
-                    template = wf_list[0]
-                    break
+            template = choose_wordform_template(by_lang, source)
 
             if template is not None:
                 existing_langs = set(by_lang.keys())
@@ -731,11 +806,11 @@ def count_translation_tasks(
                             total += 1
 
         for k, v in obj.items():
-            total += count_translation_tasks(v, used_langs, selected_langs, translate_wordforms, k)
+            total += count_translation_tasks(v, used_langs, selected_langs, translate_wordforms, k, source)
 
     elif isinstance(obj, list):
         for item in obj:
-            total += count_translation_tasks(item, used_langs, selected_langs, translate_wordforms, parent_key)
+            total += count_translation_tasks(item, used_langs, selected_langs, translate_wordforms, parent_key, source)
 
     return total
 
@@ -751,11 +826,13 @@ def fill_missing_translations(
     parent_key: str = "",
     translate_wordforms: bool = True,
     path: str = "$",
+    source: Optional[str] = None,
 ) -> None:
+    preferred = (source,) + DEFAULT_SOURCE_LANGS if source else DEFAULT_SOURCE_LANGS
     if isinstance(obj, dict):
         if should_fill_dict(parent_key, obj):
             normalized_map = {normalize_lang(k): v for k, v in list(obj.items())}
-            source_lang, source_text = choose_source_translation(normalized_map)
+            source_lang, source_text = choose_source_translation(normalized_map, preferred)
 
             if source_text:
                 for lang in used_langs:
@@ -787,11 +864,7 @@ def fill_missing_translations(
                     if lang:
                         by_lang.setdefault(lang, []).append(wf)
 
-            template = None
-            for wf_list in by_lang.values():
-                if wf_list:
-                    template = wf_list[0]
-                    break
+            template = choose_wordform_template(by_lang, source)
 
             if template is not None:
                 existing_langs = set(by_lang.keys())
@@ -845,6 +918,7 @@ def fill_missing_translations(
                 k,
                 translate_wordforms,
                 next_path,
+                source,
             )
 
     elif isinstance(obj, list):
@@ -861,6 +935,7 @@ def fill_missing_translations(
                 parent_key,
                 translate_wordforms,
                 next_path,
+                source,
             )
 
 
@@ -890,6 +965,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--keeponly",
         help='Comma-separated language list to keep in the .grd file, e.g. "de,en,es". '
              "All other languages are removed from translation maps and wordForms before translation.",
+    )
+    parser.add_argument(
+        "--source",
+        help="Preferred source language, e.g. de. Entries without text in this language "
+             "fall back to the default order (en, de, then any other).",
     )
     parser.add_argument("--api-url", help="Override provider API URL")
     parser.add_argument("--api-key", help="API key for DeepL/OpenAI, or LibreTranslate if needed")
@@ -930,6 +1010,7 @@ def main() -> None:
     output_path = Path(args.output) if args.output else input_path.with_suffix(".translated.grd")
     selected_langs = parse_languages_arg(args.languages)
     keep_only_langs = parse_languages_arg(args.keeponly)
+    source_lang = normalize_lang(args.source) or None
 
     api_key = args.api_key
     if not api_key:
@@ -991,6 +1072,11 @@ def main() -> None:
     for lang in translation_target_langs:
         print(f" - {lang} ({language_display_name(args.provider, lang)})")
 
+    if source_lang:
+        print(f"\nPreferred source language: {source_lang}")
+        if source_lang not in used_langs:
+            print(f"WARNING: '{source_lang}' is not available in the file, using the default source order")
+
     print(f"\nLanguage count in file: {len(used_langs_list)}")
     print(f"Translation target count: {len(translation_target_langs)}")
 
@@ -1004,6 +1090,7 @@ def main() -> None:
         translation_target_langs,
         selected_langs=selected_langs,
         translate_wordforms=not args.no_wordforms,
+        source=source_lang,
     )
     ui.set_total(total_tasks)
     ui.log(f"provider={args.provider}")
@@ -1028,7 +1115,12 @@ def main() -> None:
         ui=ui,
     )
 
-    ok, probe_result = probe_provider(translator, ui)
+    if total_tasks > 0:
+        ok, probe_result = probe_provider(translator, ui)
+    else:
+        # e.g. --keeponly on a complete file: no provider access needed
+        ok, probe_result = True, ""
+        ui.log("nothing to translate, skipping provider check")
 
     if not ok:
         ui.finish()
@@ -1053,6 +1145,7 @@ def main() -> None:
         ui,
         progress,
         translate_wordforms=not args.no_wordforms,
+        source=source_lang,
     )
 
     with output_path.open("w", encoding="utf-8") as f:
