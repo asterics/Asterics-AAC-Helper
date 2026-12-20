@@ -6,7 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import models
+from . import models, nllb
 from .languages import DEEPL_LANGUAGES, GOOGLE_LANGUAGES, LANGUAGE_NAMES, NLLB_LANGUAGES, canonical, language_name
 
 
@@ -311,22 +311,35 @@ class OpenAI(Provider):
 
 
 class NLLB(Provider):
-    """Prepared only: to implement it, set ready to True and translate with NLLB_LANGUAGES codes.
-    CTranslate2, which is already installed for LibreTranslate, can run converted NLLB models."""
-
     id = "nllb"
     name = "NLLB-200 (Meta)"
-    summary = "Planned · many rare languages"
+    summary = "Free · offline · about 200 languages"
     description = (
         "“No Language Left Behind” is a model by Meta for about 200 languages, including many that other services "
-        "do not offer. It would also work offline on this computer, but its licence allows only non-commercial use. "
-        "It can't be used in this app yet. The list shows which languages it supports."
+        "do not offer. It translates directly between two languages (not via English) and works offline on this "
+        "computer. The model must be downloaded once. Its licence (CC-BY-NC 4.0) allows only non-commercial use."
     )
     offline = True
-    ready = False
+    default_model = nllb.DEFAULT
 
     def languages(self):
         return set(NLLB_LANGUAGES)
+
+    def problem(self):
+        if not nllb.is_installed(self.model):
+            return "The NLLB model is not installed yet."
+        return ""
+
+    def _translate(self, text, source, target):
+        if len(text.strip()) == 1:
+            return text  # single letters: the model invents sentences for them
+        try:
+            result = nllb.translate_text(text, source, target, self.model)
+        except nllb.ModelError as e:
+            raise ProviderError(str(e), fatal=True) from e
+        if is_unusable(text, result):
+            raise ProviderError("The service found no usable translation.")
+        return result
 
 
 PROVIDERS = {p.id: p for p in (LibreTranslateLocal, LibreTranslateServer, Google, DeepL, OpenAI, NLLB)}

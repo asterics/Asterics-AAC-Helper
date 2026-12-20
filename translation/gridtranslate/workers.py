@@ -3,7 +3,7 @@ import time
 
 from PySide6.QtCore import QThread, Signal
 
-from . import models
+from . import models, nllb
 from .providers import ProviderError
 
 
@@ -63,8 +63,12 @@ class ModelWorker(QThread):
                     models.install(code, lambda p, c=code: self.progress.emit(c, p), lambda: self.cancelled)
                 elif self.action == "remove":
                     models.uninstall(code)
+                elif self.action == "nllb-install":
+                    nllb.install(code, lambda p, c=code: self.progress.emit(c, p), lambda: self.cancelled)
+                elif self.action == "nllb-remove":
+                    nllb.uninstall(code)
             self.done.emit("")
-        except models.Cancelled:
+        except (models.Cancelled, nllb.Cancelled):
             self.done.emit("")
         except Exception as e:
             self.done.emit(str(e))

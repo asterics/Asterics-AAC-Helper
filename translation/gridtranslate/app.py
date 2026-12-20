@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import models, style
+from . import models, nllb, style
 from .gridfile import GridFile, choose_source, find_suspicious
 from .languages import canonical, language_label, language_name
 from .providers import PROVIDERS, create_provider
@@ -387,7 +387,11 @@ class MainWindow(QMainWindow):
         self.fix_button = button("", self._fix_service)
         box.addWidget(self.fix_button)
         self.model_progress = QProgressBar()
-        box.addWidget(self.model_progress)
+        self.model_cancel = button("Cancel", lambda: self.settings_page.models.stop())
+        progress_row = QHBoxLayout()
+        progress_row.addWidget(self.model_progress, 1)
+        progress_row.addWidget(self.model_cancel)
+        box.addLayout(progress_row)
         column.addWidget(frame)
 
         # 3. start
@@ -647,8 +651,11 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _fix_service(self):
+        provider = self.provider()
         if self.settings.provider == "libretranslate" and self._missing:
             self.settings_page.models.start("install", self._missing)
+        elif provider.id == "nllb" and not nllb.is_installed(provider.model):
+            self.settings_page.models.start("nllb-install", [nllb.variant(provider.model).id])
         else:
             self.settings_page.services.refresh()
             self.settings_page.tabs.setCurrentWidget(self.settings_page.services)
@@ -758,7 +765,13 @@ class MainWindow(QMainWindow):
         self._missing = []
         installing = self.settings_page.models.busy
         state, message, fix = "good", "✓ Ready", ""
-        if provider.problem():
+        if provider.id == "nllb" and installing and self.settings_page.models.worker.action.startswith("nllb"):
+            state, message = "muted", "Please wait, the NLLB model is being changed…"
+        elif provider.id == "nllb" and not nllb.is_installed(provider.model):
+            v = nllb.variant(provider.model)
+            state, message, fix = "warn", (f"The NLLB model must be downloaded once "
+                                           f"({v.download_size / 1e9:.1f} GB)."), "Download and install"
+        elif provider.problem():
             state, message, fix = "warn", provider.problem(), "Open settings…"
         elif unsupported:
             names = ", ".join(language_name(lang) for lang in unsupported)
@@ -772,10 +785,13 @@ class MainWindow(QMainWindow):
                 state, message, fix = "warn", f"Language model needed for: {names}", "Download and install"
             else:
                 message = "✓ Ready – works offline on this computer"
+        elif provider.id == "nllb":
+            message = "✓ Ready – works offline on this computer"
         set_state(self.service_state, state, message)
         self.fix_button.setText(fix)
         self.fix_button.setVisible(bool(fix) and not busy)
         self.model_progress.setVisible(installing)
+        self.model_cancel.setVisible(installing)
 
         self._ready = state == "good"
         for widget in (self.source_combo, self.language_table, self.add_combo, self.provider_combo, self.replace_box,
