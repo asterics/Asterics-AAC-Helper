@@ -95,14 +95,16 @@ once, under *Settings → Translation service → NLLB-200*, or with *Download a
 
 | Model | Download | Memory needed | Speed (one text) |
 |---|---|---|---|
-| Standard (1.3B), recommended | 1.4 GB | about 3 GB | about 0.1–0.2 s |
-| Large (3.3B) | 3.4 GB | about 6 GB | about three times slower |
+| Standard (1.3B), recommended | 1.4 GB | about 2.5 GB | about 0.2 s (a grid of 940 texts: 1.5 min) |
+| Large (3.3B) | 3.4 GB | about 6 GB | about 0.5 s (a grid of 940 texts: 4 min) |
 
 Good to know:
 
 - The licence of the model (CC-BY-NC 4.0) allows only **non-commercial** use.
 - NLLB was trained on sentences. For single words it sometimes invents a phrase (“Apfel” → “Fruit and nuts”); the app
   detects most of these cases and translates the word again. It also likes to add articles (“Garten” → “el jardín”).
+  The large model is not generally better: in a test with 40 German labels it was better for some
+  (“Saft” → “Lëng”) and worse for others (“Igel” → “Freshwater fish”).
   As with every service: let a speaker check the result.
 - The models are the CTranslate2 versions of the OpenNMT project, stored in `~/.local/share/translategrid/nllb`
   (Windows: `%LOCALAPPDATA%\translategrid\nllb`). Downloads are checked with checksums.

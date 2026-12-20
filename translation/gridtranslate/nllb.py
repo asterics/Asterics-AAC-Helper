@@ -52,7 +52,7 @@ VARIANTS = {
         Variant("3.3B", "Large (3.3B)", "nllb-200-3.3B",
                 "OpenNMT/nllb-200-3.3B-ct2-int8/resolve/28d998cc8548ad62f4f98cf8860928c3af99b97b",
                 3356047962, "b7540c4e19aa2a5079c89241ffccb49711705ca8b1d255cea00c3216dc7d5165", 6,
-                "Somewhat better, but about three times slower."),
+                "Better for some texts, worse for others, and about three times slower."),
     )
 }
 DEFAULT = "1.3B"
@@ -171,7 +171,9 @@ def _load(variant_id):
     return _loaded[variant_id]
 
 
-_QUOTED = re.compile(r'^\W*["“„«»‘’\'](.+?)["”“«»‘’\']\W*$')
+# the word in quotes at the start of the answer, also in '"Mandarin" means ...'
+_QUOTED = re.compile(r'^\W*["“„«»‘’\'](.+?)["”“«»‘’\'](?:\W|$)')
+_QUOTES = ' "“”„«»‘’\''
 
 
 def _run(text, src, tgt, variant_id, hypotheses=1):
@@ -198,8 +200,9 @@ def translate_text(text, source, target, variant_id=DEFAULT):
         candidates = _run(f'"{text.strip()}"', src, tgt, variant_id, hypotheses=5)
         quoted = [m.group(1) for m in (_QUOTED.match(c.strip()) for c in candidates) if m]
         # a word in quotes is the best answer, otherwise any short one
-        for candidate in [*quoted, *candidates]:
-            plain = candidate.strip(' "“”„«»‘’\'')
+        unquoted = [c for c in candidates if not any(q in c for q in '"“”„«»')]
+        for candidate in [*quoted, *unquoted]:
+            plain = candidate.strip(_QUOTES)
             if plain and len(plain.split()) <= words + 1:
                 return plain
     return result

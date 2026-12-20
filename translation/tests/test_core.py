@@ -132,12 +132,14 @@ class NLLBTest(unittest.TestCase):
             "Hallo": ["How are you ?"], '"Hallo"': ['"Hello, how are you?', "What's up?"],
             "Wie geht es dir?": ["- How are you? - Good."],
             "Ich möchte spielen": ["I want to play"],
+            "Saft": ["Fruit and nuts"], '"Saft"': ['"Juice\' means', 'Juice" means'],
         }
         with mock.patch.object(nllb, "_run", lambda text, *a, **k: answers[text]):
             self.assertEqual(nllb.translate_text("Apfel", "de", "en"), "apple")
             self.assertEqual(nllb.translate_text("Hallo", "de", "en"), "What's up?")
             self.assertEqual(nllb.translate_text("Wie geht es dir?", "de", "en"), "How are you?")
             self.assertEqual(nllb.translate_text("Ich möchte spielen", "de", "en"), "I want to play")
+            self.assertEqual(nllb.translate_text("Saft", "de", "en"), "Juice")
             with self.assertRaises(nllb.ModelError):
                 nllb.translate_text("Hallo", "de", "xx")
             # single letters are not sent to the model
