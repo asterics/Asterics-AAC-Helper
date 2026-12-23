@@ -1,14 +1,16 @@
-# TranslateGrid for the browser (in development)
+# TranslateGrid for the browser
+
+**Open the app: <https://asterics.github.io/Asterics-AAC-Helper/>**
 
 A web version of [TranslateGrid](../README.md): it translates AsTeRICS Grid backup files (`.grd`) in the browser, without
 installation. The translation runs offline on the user's device, no text is sent to a server.
 
 It has the functions of the desktop app for offline translation: choosing languages, translating, filtering, correcting,
-removing languages and managing models. It works on computers, tablets and phones, in light and dark mode. Other
+removing languages and managing models. The layout adapts to computers, tablets and phones, in light and dark mode. Other
 translation services are only available in the desktop app. It can be installed as an app and then also starts without
-internet.
+internet. Tested in Chromium and Firefox on Linux, not yet in Safari and on real tablets.
 
-## Start
+## Running it on your own computer
 
 Needs [Node.js](https://nodejs.org) 24 or newer, and Python 3.10 or newer for the models.
 
@@ -41,8 +43,8 @@ After an update of the website the app offers to reload. Until then the old vers
 
 ## Publishing
 
-`.github/workflows/translategrid-web.yml` tests every pull request and publishes the `main` branch on GitHub Pages. This
-needs one setting in the repository: *Settings → Pages → Source: GitHub Actions*.
+`.github/workflows/translategrid-web.yml` tests every pull request and publishes the `main` branch at
+<https://asterics.github.io/Asterics-AAC-Helper/>. This needs one setting in the repository: *Settings → Pages → Source: GitHub Actions*.
 
 To publish the app on another web server, run `python tools/fetch_models.py --published` and `npm run build`, and copy the
 content of `dist`. The server must use `https://`.
