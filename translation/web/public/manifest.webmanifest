@@ -1,0 +1,19 @@
+{
+  "name": "TranslateGrid",
+  "short_name": "TranslateGrid",
+  "description": "Translates communication grids of AsTeRICS Grid. Works offline, no text leaves the device.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1f6f78",
+  "background_color": "#eff3f4",
+  "icons": [
+    { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ],
+  "file_handlers": [{ "action": "./", "accept": { "application/x-asterics-grid": [".grd"] } }],
+  "launch_handler": { "client_mode": "focus-existing" }
+}

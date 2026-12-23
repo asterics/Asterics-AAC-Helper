@@ -1,0 +1,80 @@
+# Tests the web version of TranslateGrid. On the main branch it is also published on GitHub Pages.
+# Publishing needs this setting once: Settings > Pages > Source: "GitHub Actions".
+# If the variable MODELS_URL is set, the language models are used from there and not published. See translation/web/README.md.
+name: TranslateGrid web
+
+on:
+  push:
+    branches: [main]
+    paths: ['translation/**', '.github/workflows/translategrid-web.yml']
+  pull_request:
+    paths: ['translation/**', '.github/workflows/translategrid-web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: translategrid-web-${{ github.ref }}
+
+defaults:
+  run:
+    working-directory: translation/web
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: translation/web/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  publish:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: translation/web/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      # only an exact match, so that removed languages don't come back
+      - uses: actions/cache@v6
+        if: vars.MODELS_URL == ''
+        with:
+          path: translation/web/public/models
+          key: models-${{ hashFiles('translation/web/languages.txt') }}
+      - run: python tools/fetch_models.py --published
+        if: vars.MODELS_URL == ''
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_MODELS: ${{ vars.MODELS_URL }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: translation/web/dist
+      - id: deploy
+        uses: actions/deploy-pages@v5

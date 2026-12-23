@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Translates communication grids of AsTeRICS Grid in the browser. No text leaves your device." />
+    <meta name="theme-color" content="#1f6f78" />
+    <title>TranslateGrid</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>TranslateGrid</h1>
+      <nav aria-label="Pages">
+        <button id="nav-translate" aria-current="page">Translate</button>
+        <button id="nav-models">Language models</button>
+      </nav>
+      <p id="file-name"></p>
+      <div class="actions">
+        <button id="install-app" title="Install as an app on this device" hidden>Install app</button>
+        <button id="open" title="Open a .grd file (Ctrl+O)">Open…</button>
+        <button id="save" title="Save the translated file (Ctrl+S)" disabled>Save</button>
+      </div>
+      <input id="file" type="file" hidden />
+    </header>
+    <div id="update" role="status" hidden>
+      <span>A new version of TranslateGrid is available.</span>
+      <button id="update-now">Reload</button>
+    </div>
+
+    <main id="start">
+      <section class="start">
+        <div id="closed-work" hidden>
+          <h2>Unsaved work</h2>
+          <p class="muted">This was not saved as a file yet. It is only stored in this browser.</p>
+          <ul id="closed-list"></ul>
+        </div>
+        <h2>Translate a communication grid</h2>
+        <ol>
+          <li>In AsTeRICS Grid, save a backup of your grids to a <code>.grd</code> file.</li>
+          <li>Open this file here, choose the languages and translate.</li>
+          <li>Check the translations, save the new file and restore it in AsTeRICS Grid.</li>
+        </ol>
+        <button id="open-start" class="primary">Open grid file…</button>
+        <p class="muted">or drop the file into this window</p>
+        <p class="privacy">The translation runs on this device. Your texts are not sent to any server.</p>
+        <p id="install-hint" class="muted" hidden>
+          To install TranslateGrid on this device, open the Share menu in Safari and choose “Add to Home Screen”.
+        </p>
+      </section>
+    </main>
+
+    <main id="work" hidden>
+      <div class="steps">
+        <section class="card" aria-labelledby="h-languages">
+          <h2 id="h-languages">1. Languages</h2>
+          <p id="file-info" class="muted"></p>
+          <label for="source">Translate from</label>
+          <select id="source"></select>
+          <div class="row">
+            <span id="l-targets">Translate into</span>
+            <span class="links"><button id="targets-all" class="link">all</button> / <button id="targets-none" class="link">none</button></span>
+          </div>
+          <ul id="targets" role="group" aria-labelledby="l-targets"></ul>
+          <select id="add" aria-label="Add a language"></select>
+          <button id="remove-languages">Remove languages from file…</button>
+        </section>
+        <section class="card" aria-labelledby="h-translate">
+          <h2 id="h-translate">2. Translate</h2>
+          <p id="service" role="status"></p>
+          <button id="install" class="primary" hidden></button>
+          <label class="check"><input id="replace" type="checkbox" /> Replace existing translations</label>
+          <button id="translate" class="primary"></button>
+        </section>
+      </div>
+      <section class="card texts" aria-labelledby="h-texts">
+        <div class="tools">
+          <h2 id="h-texts">3. Check</h2>
+          <select id="view" aria-label="Language shown"></select>
+          <select id="filter" aria-label="Filter">
+            <option value="all">All texts</option>
+            <option value="missing">Missing</option>
+            <option value="new">New or changed</option>
+            <option value="failed">Failed</option>
+            <option value="check">Please check</option>
+          </select>
+          <input id="search" type="search" placeholder="Search…" aria-label="Search" />
+        </div>
+        <div class="scroll" id="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="pick"><input id="pick-all" type="checkbox" aria-label="Select all shown texts" /></th>
+                <th class="grid"><button data-sort="grid">Grid</button></th>
+                <th class="from"><button data-sort="from" id="head-from"></button></th>
+                <th class="to"><button data-sort="to" id="head-to"></button></th>
+                <th class="status"><button data-sort="status">Status</button></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p id="empty" class="muted" hidden></p>
+          <div id="more"></div>
+        </div>
+        <div class="row">
+          <span id="count" class="muted"></span>
+          <button id="again" title="Replaces the translation of the selected texts">Translate selected again</button>
+        </div>
+      </section>
+    </main>
+
+    <main id="models" hidden>
+      <section class="card">
+        <h2>Language models</h2>
+        <p>
+          The translation needs a model for each language and direction. It is downloaded once and then stays in this
+          browser. All languages are translated via English: German → Albanian needs “from German” and “into Albanian”.
+        </p>
+        <p id="storage" class="muted"></p>
+        <ul id="model-list"></ul>
+        <p class="muted">Models: Mozilla (Firefox), licence MPL-2.0.</p>
+      </section>
+    </main>
+
+    <footer id="bar" hidden>
+      <progress id="progress" max="1" aria-label="Progress"></progress>
+      <p id="message" role="status"></p>
+      <button id="stop">Stop</button>
+      <button id="close" aria-label="Close message">✕</button>
+    </footer>
+
+    <dialog id="dialog"></dialog>
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>

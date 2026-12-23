@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 
 from . import models, nllb
+from .checks import is_letter, split_letter
 from .languages import DEEPL_LANGUAGES, GOOGLE_LANGUAGES, LANGUAGE_NAMES, NLLB_LANGUAGES, canonical, language_name
 
 
@@ -49,7 +50,10 @@ def match_format(source, result):
     core, result = source.strip(), result.strip()
     if not core or not result:
         return result
-    if core[-1] not in ".,;:!?…" and result[-1] in ".,;" and not result.endswith(".."):
+    words = result.split()
+    if len(words) > 1 and len(set(words)) == 1 and len(set(core.split())) == len(core.split()):
+        result = words[0]  # models sometimes stutter: "nail" -> "gozhdë gozhdë gozhdë"
+    if core[-1] not in ".,;:!?…" and result[-1] in ".,;:" and not result.endswith(".."):
         result = result[:-1].rstrip()
     first = next((c for c in core if c.isalpha()), "")
     index = next((i for i, c in enumerate(result) if c.isalpha()), None)
@@ -102,6 +106,12 @@ class Provider:
         key = (text, canonical(source), canonical(target))
         if key[1] == key[2]:
             return text  # e.g. German -> German (Austria)
+        if is_letter(text, key[1]):
+            return text  # services turn "D" into "DD" or "Dr."
+        split = split_letter(text, key[1])
+        if split:
+            before, words, after, _ = split
+            return before + self.translate(words, source, target).strip() + after
         if key not in self._cache:
             self._cache[key] = match_format(text, self._translate(text, source, target))
         return self._cache[key]

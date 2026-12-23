@@ -189,22 +189,3 @@ def choose_source(entry, preferred):
         if lang in available:
             return lang, entry.get(lang)
     return (available[0], entry.get(available[0])) if available else ("", "")
-
-
-def find_suspicious(entries, source, target):
-    """Finds translations that should be checked by a person. Returns {entry index: reason}."""
-    reasons, sources_by_text = {}, {}
-    for i, entry in enumerate(entries):
-        src, trg = entry.get(source).strip(), entry.get(target).strip()
-        if not src or not trg or source == target:
-            continue
-        if any(c.isalpha() for c in trg):
-            if src.casefold() == trg.casefold():
-                reasons[i] = "Same text as in the source language"
-            sources_by_text.setdefault(trg.casefold(), {}).setdefault(src.casefold(), []).append(i)
-    for by_source in sources_by_text.values():
-        if len(by_source) > 1:
-            for indexes in by_source.values():
-                for i in indexes:
-                    reasons.setdefault(i, f"Same translation for {len(by_source)} different source texts")
-    return reasons

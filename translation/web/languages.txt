@@ -1,0 +1,4 @@
+# Languages that the published web app offers for offline translation, besides English.
+# Each one adds about 25 to 50 MB to the website, GitHub Pages allows 1 GB in total.
+# All available languages: python tools/fetch_models.py --list
+ar cs de es fa fr hr hu it pl pt ro ru sq sr tr uk
