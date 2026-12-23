@@ -6,7 +6,9 @@ It opens a backup file (`.grd`), fills in missing translations and saves the res
 By default it uses the open language models of LibreTranslate. They work offline, are free, and your texts never
 leave your computer.
 
-A version for the browser, without installation, is in development: see [web](web/README.md).
+**Without installation:** open the web version at **<https://asterics.github.io/Asterics-AAC-Helper/>**. It runs in the browser,
+translates offline with 17 languages besides English, and also keeps your texts on your device. See [web](web/README.md) for
+details. The desktop app described here offers more languages and translation services.
 
 ## Installation
 
