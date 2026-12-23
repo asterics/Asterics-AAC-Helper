@@ -3,7 +3,10 @@
 A web version of [TranslateGrid](../README.md): it translates AsTeRICS Grid backup files (`.grd`) in the browser, without
 installation. The translation runs offline on the user's device, no text is sent to a server.
 
-So far there is the core and a plain test page. The user interface and the installation as an app (PWA) follow.
+It has the functions of the desktop app for offline translation: choosing languages, translating, filtering, correcting,
+removing languages and managing models. It works on computers, tablets and phones, in light and dark mode. Other
+translation services are only available in the desktop app. Still missing: installing it as an app (PWA), so that the page
+itself also opens without internet.
 
 ## Start
 
@@ -20,7 +23,7 @@ shows all languages, without arguments it updates the present ones.
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | test page with automatic reload |
+| `npm run dev` | the app with automatic reload |
 | `npm test` | tests, including a comparison with the desktop app |
 | `npm run build` | static website in `dist`, works in any folder of a web server |
 | `npm run preview` | shows the result of the build |
@@ -41,7 +44,8 @@ shows all languages, without arguments it updates the present ones.
 | `src/core` | files, languages, label rules and checks; no browser functions |
 | `src/engine` | worker with the engine, download and storage of the models |
 | `src/engine/vendor` | the engine by Mozilla (MPL-2.0) |
-| `src/testpage.ts`, `index.html` | test page, will be replaced |
+| `src/core/project.ts` | the opened file: jobs, status of each translation |
+| `src/ui`, `index.html` | user interface, without a framework |
 | `tests` | tests for Node.js |
 
 Changes to the label rules, languages or file handling must be made here and in `gridtranslate`; `npm test` finds

@@ -6,6 +6,8 @@ It opens a backup file (`.grd`), fills in missing translations and saves the res
 By default it uses the open language models of LibreTranslate. They work offline, are free, and your texts never
 leave your computer.
 
+A version for the browser, without installation, is in development: see [web](web/README.md).
+
 ## Installation
 
 You need [Python](https://www.python.org/downloads/) 3.10 or newer, about 0.5 GB of disk space and about
@@ -54,9 +56,9 @@ context automatic translations are often wrong.
 | Missing | texts without a translation |
 | New or changed | what was translated or edited since opening the file |
 | Failed | texts for which the service found no usable translation |
-| Please check | doubtful translations: unchanged texts, or the same translation for different texts |
+| Please check | doubtful translations: changed letters, missing numbers or brackets, repeated words, texts that stayed the same or English, or the same translation for clearly different texts |
 
-Select a row to see why it should be checked. The filter can't find every mistake. It also works for languages that
+Single letters (“A”, “b”) are never translated. Select a row to see why it should be checked. The filter can't find every mistake. It also works for languages that
 were already in the file, for example labels that were copied but never translated.
 
 ### More functions
@@ -115,6 +117,7 @@ Good to know:
 |---|---|
 | `translateGrid.py`, `install.py` | start and installation |
 | `gridtranslate/gridfile.py` | reading and writing `.grd` files |
+| `gridtranslate/checks.py` | single letters, finding doubtful translations |
 | `gridtranslate/providers.py` | translation services |
 | `gridtranslate/models.py` | LibreTranslate language models |
 | `gridtranslate/nllb.py` | NLLB-200 model: download and translation |

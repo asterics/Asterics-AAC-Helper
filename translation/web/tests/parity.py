@@ -6,7 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from gridtranslate import providers  # noqa: E402
-from gridtranslate.gridfile import GridFile, choose_source, find_suspicious  # noqa: E402
+from gridtranslate.checks import find_suspicious, is_letter, split_letter  # noqa: E402
+from gridtranslate.gridfile import GridFile, choose_source  # noqa: E402
 from gridtranslate.languages import LANGUAGE_NAMES, canonical, is_language_code, language_label  # noqa: E402
 
 job = json.load(sys.stdin)
@@ -30,6 +31,7 @@ out["format"] = [providers.match_format(s, r) for s, r in job["pairs"]]
 out["unusable"] = [providers.is_unusable(s, r) for s, r in job["pairs"]]
 out["short"] = [providers.is_short_label(t) for t in job["texts"]]
 out["lower"] = [providers.lowercase_label(t) for t in job["texts"]]
+out["letters"] = [[is_letter(t, lang), list(split_letter(t, lang) or [])] for t in job["texts"] for lang in ("de", "en")]
 out["codes"] = [[canonical(c), is_language_code(c), language_label(c)] for c in job["codes"]]
 sys.stdout.reconfigure(encoding="utf-8")
 json.dump(out, sys.stdout)

@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (
 )
 
 from . import models, nllb, style
-from .gridfile import GridFile, choose_source, find_suspicious
+from .checks import find_suspicious
+from .gridfile import GridFile, choose_source
 from .languages import canonical, language_label, language_name
 from .providers import PROVIDERS, create_provider
 from .settings import Settings

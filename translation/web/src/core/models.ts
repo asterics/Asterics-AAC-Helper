@@ -1,5 +1,5 @@
 /** Which models exist and which are needed for a translation. */
-import { canonical } from './languages.ts';
+import { canonical, languageName } from './languages.ts';
 import type { ModelInfo } from './types.ts';
 
 export const modelId = (source: string, target: string) => `${source}-${target}`;
@@ -22,6 +22,15 @@ export class Catalogue {
     return [...new Set(['en', ...[...this.models.values()].map((m) => m[side])])].sort();
   }
 
+  supports(source: string, target: string): boolean {
+    try {
+      this.needed(source, target);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** The models for a translation: none for the same language, one from or into English, otherwise two. */
   needed(source: string, target: string): string[] {
     source = canonical(source);
@@ -30,7 +39,7 @@ export class Catalogue {
     const steps = source === 'en' || target === 'en' ? [[source, target]] : [[source, 'en'], ['en', target]];
     return steps.map(([from, to]) => {
       const id = modelId(from!, to!);
-      if (!this.models.has(id)) throw new Error(`There is no offline model for ${from} → ${to}.`);
+      if (!this.models.has(id)) throw new Error(`There is no offline model for ${languageName(from!)} → ${languageName(to!)}.`);
       return id;
     });
   }

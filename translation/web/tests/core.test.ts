@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { findSuspicious, isLetter, splitLetter } from '../src/core/checks.ts';
 import { chooseSource, GridFile } from '../src/core/gridfile.ts';
-import { canonical, isLanguageCode, languageLabel } from '../src/core/languages.ts';
+import { canonical, englishLanguageName, isLanguageCode, languageLabel } from '../src/core/languages.ts';
 import { Catalogue } from '../src/core/models.ts';
-import { findSuspicious, matchFormat, Translator } from '../src/core/rules.ts';
+import { matchFormat, Translator } from '../src/core/rules.ts';
 import { SAMPLE } from './sample.ts';
 
 const open = () => new GridFile(JSON.stringify(SAMPLE));
@@ -53,6 +54,36 @@ test('finds suspicious translations', () => {
   assert.equal(findSuspicious(entries, 'de', 'sq').size, 3);
 });
 
+test('checks find mistakes, but not harmless repetitions', () => {
+  const check = (...texts: [de: string, en: string, sq: string][]) => {
+    const label = ([de, en, sq]: (typeof texts)[number]) => ({ label: { de, en, sq } });
+    const file = new GridFile(JSON.stringify({ grids: [{ label: { de: 'x' }, gridElements: texts.map(label) }] }));
+    const found = findSuspicious(file.entries, 'de', 'sq');
+    return texts.map((_, i) => found.get(i + 1) ?? '');
+  };
+  assert.deepEqual(check(['B', 'B', 'B'], ['v', 'V', 'V'], ['Cafe', 'Cafe', 'kafe'], ['coffee', 'coffee', 'kafe'], ['TV', 'TV', 'TV'],
+    ['Apfel', 'Apple', 'Mollë'], ['apple', 'apple', 'mollë'], ['31', '31', '31'], ['D (Englisch)', 'D (English)', 'D (Anglisht)']), Array(9).fill(''));
+  const letter = 'A single letter should stay the same';
+  assert.deepEqual(check(['D', 'DD', 'DD'], ['P', 'P', 'P.d'], ['L', 'L', 'I'], ['D(Englisch)', 'D(English)', 'DEnglish)'], ['Bild 6', '', 'Figura'],
+    ['Gabel', 'Fork', 'Fork'], ['van', 'van', 'van van'], ['dass', 'that', 'që:'], ['Park', 'Park', 'park']), [letter, letter, letter,
+    'The letter D is missing', 'The number is missing', 'Possibly still English', 'A word is repeated', 'Additional punctuation at the end',
+    'Same text as in the source language']);
+  const same = 'Same translation for 2 different texts';
+  assert.deepEqual(check(['tanzen', 'dance', 'kërcej'], ['springen', 'jump', 'kërcej']), [same, same]);
+});
+
+test('knows the names of languages', () => {
+  assert.deepEqual(['Deutsch', 'englisch', 'Albanisch', 'Haus'].map((t) => englishLanguageName(t, 'de')), ['German', 'English', 'Albanian', undefined]);
+});
+
+test('recognises letters', () => {
+  assert.deepEqual(['A', 'ä', 'Aa', 'Z/z', 'Ω', 'Ж', ' b '].filter((t) => !isLetter(t, 'de')), []);
+  assert.deepEqual(['ab', '1', '犬', 'я', 'oo', '', 'א'].filter((t) => isLetter(t, 'de')), []);
+  assert.deepEqual([isLetter('I', 'de'), isLetter('I', 'en')], [true, false]);
+  assert.equal(splitLetter('you and I', 'en'), null);
+  assert.deepEqual(splitLetter('Plan B', 'de'), { before: '', words: 'Plan', after: ' B', letter: 'B' });
+});
+
 test('label rules', async () => {
   const answers: Record<string, string> = {
     'Igel>en': 'Hedgehog', 'Hedgehog>sq': 'Hedgehog', 'hedgehog>sq': 'iriq',
@@ -60,6 +91,7 @@ test('label rules', async () => {
     'Bild 6>en': 'Picture 6', 'picture 6>sq': 'Figura', 'Picture 6>sq': 'Figura 6',
     'Spatz>en': 'Sparrow', 'sparrow>sq': 'sparrow', 'Sparrow>sq': 'Sparrow',
     'Wie geht es dir?>sq': 'Si jeni?',
+    'English>sq': 'anglisht', 'english>sq': 'anglisht',
   };
   const asked: string[] = [];
   const translator = new Translator(async (text, _source, target, short) => {
@@ -67,15 +99,21 @@ test('label rules', async () => {
     return answers[`${text}>${target}`]!;
   });
   const get = (text: string) => translator.translate(text, 'de', 'sq');
-  assert.deepEqual(await get('Igel'), { text: 'Iriq', doubt: '' });
+  assert.deepEqual(await get('Igel'), { text: 'Iriq', doubt: '', english: 'Hedgehog' });
   assert.deepEqual(asked, ['Igel>en short', 'hedgehog>sq short']);
   await get('Igel');
   assert.equal(asked.length, 2); // from the cache
   assert.equal((await get('Bild 6')).text, 'Figura 6');
   assert.equal((await get('31')).text, '31');
-  assert.deepEqual(await get('Spatz'), { text: 'Sparrow', doubt: 'Possibly still English' });
+  assert.deepEqual(await get('Spatz'), { text: 'Sparrow', doubt: 'Possibly still English', english: 'Sparrow' });
   assert.equal((await get('Wie geht es dir?')).text, 'Si jeni?');
   assert.equal(asked.at(-1), 'Wie geht es dir?>sq'); // not a short label
+  asked.length = 0;
+  for (const letter of ['D', 'p', 'Aa', 'Z/z', ' x ']) assert.equal((await get(letter)).text, letter);
+  assert.equal(asked.length, 0); // letters are never sent to the engine
+  assert.equal((await get('D (Englisch)')).text, 'D (Anglisht)');
+  assert.equal((await get('D(Englisch) ')).text, 'D(Anglisht) ');
+  assert.equal((await get('Igel Z/z')).text, 'Iriq Z/z');
   await assert.rejects(get('Pulli'), /no usable translation/);
 });
 
@@ -84,6 +122,9 @@ test('format of the source is kept', () => {
   assert.equal(matchFormat('spielen', 'Play.'), 'play');
   assert.equal(matchFormat('Hallo!', 'hello!'), 'Hello!');
   assert.equal(matchFormat('ich', 'I'), 'I');
+  assert.equal(matchFormat('Nagel', 'gozhdë gozhdë gozhdë.'), 'Gozhdë gozhdë gozhdë');
+  assert.equal(matchFormat('Nagel', 'gozhdë gozhdë'), 'Gozhdë');
+  assert.equal(matchFormat('bla bla', 'bla bla'), 'bla bla');
 });
 
 test('languages and models', () => {

@@ -1,9 +1,8 @@
 /**
- * Rules for translating the short labels of a grid, and checks of the results.
- * Port of gridtranslate/providers.py and find_suspicious in gridfile.py.
+ * Rules for translating the short labels of a grid. Port of gridtranslate/providers.py.
  */
-import { canonical } from './languages.ts';
-import type { Entry } from './gridfile.ts';
+import { fold, isLetter, isUpper, splitLetter, words } from './checks.ts';
+import { canonical, englishLanguageName } from './languages.ts';
 
 const LETTER = /\p{L}/u;
 
@@ -13,11 +12,7 @@ const KEEP_CASE = new Set(
     'May June July August September October November December Christmas Easter Thanksgiving Halloween').split(' '),
 );
 
-const words = (text: string) => text.split(/\s+/).filter(Boolean);
-const isUpper = (char: string) => char !== char.toLowerCase();
 const isLower = (char: string) => char !== char.toUpperCase();
-/** For comparing: like toLowerCase, but also "ß" = "ss" */
-const fold = (text: string) => text.toLowerCase().replaceAll('ß', 'ss');
 
 export function isShortLabel(text: string): boolean {
   const count = words(text).length;
@@ -45,7 +40,11 @@ export function matchFormat(source: string, result: string): string {
   const core = source.trim();
   result = result.trim();
   if (!core || !result) return result;
-  if (!'.,;:!?…'.includes(core.at(-1)!) && '.,;'.includes(result.at(-1)!) && !result.endsWith('..')) {
+  const parts = words(result);
+  if (parts.length > 1 && new Set(parts).size === 1 && new Set(words(core)).size === words(core).length) {
+    result = parts[0]!; // models sometimes stutter: "nail" -> "gozhdë gozhdë gozhdë"
+  }
+  if (!'.,;:!?…'.includes(core.at(-1)!) && '.,;:'.includes(result.at(-1)!) && !result.endsWith('..')) {
     result = result.slice(0, -1).trimEnd();
   }
   const first = core.match(LETTER)?.[0] ?? '';
@@ -65,6 +64,8 @@ export interface Translation {
   text: string;
   /** Empty, or why a person should check this translation */
   doubt: string;
+  /** the text used between two other languages */
+  english?: string;
 }
 
 /** Translates one text without any rules. "short" asks for a more thorough search. */
@@ -88,11 +89,17 @@ export class Translator {
     source = canonical(source);
     target = canonical(target);
     if (source === target) return { text, doubt: '' }; // e.g. German -> German (Austria)
+    if (isLetter(text, source)) return { text, doubt: '' }; // models turn "D" into "DD" or "Dr."
+    const split = splitLetter(text, source);
+    if (split) {
+      const { text: middle, doubt } = await this.translate(split.words, source, target);
+      return { text: split.before + middle.trim() + split.after, doubt };
+    }
     const key = JSON.stringify([text, source, target]);
     let result = this.cache.get(key);
     if (!result) {
       const found = await this.apply(text, source, target);
-      result = { text: matchFormat(text, found.text), doubt: found.doubt };
+      result = { ...found, text: matchFormat(text, found.text) };
       this.cache.set(key, result);
     }
     return result;
@@ -100,42 +107,25 @@ export class Translator {
 
   private async apply(text: string, source: string, target: string): Promise<Translation> {
     const short = isShortLabel(text);
+    if (target === 'en') {
+      const name = englishLanguageName(text, source); // the models confuse them: "Deutsch" -> "English"
+      if (name) return { text: name, doubt: '' };
+    }
     if (target === 'en' || !short) {
       const result = await this.raw(text, source, target, short);
       if (isUnusable(text, result)) throw new Error('The service found no usable translation.');
       return { text: result, doubt: '' };
     }
     const english = source === 'en' ? text : (await this.translate(text, source, 'en')).text.trim();
+    const between = source === 'en' ? {} : { english };
     let usable: string | undefined;
     for (const candidate of new Set([lowercaseLabel(english), english])) {
       const result = await this.raw(candidate, 'en', target, short);
       if (isUnusable(text, result)) continue;
       usable = result;
-      if (fold(result.replace(/^[ .]+|[ .]+$/g, '')) !== fold(candidate)) return { text: result, doubt: '' };
+      if (fold(result.replace(/^[ .]+|[ .]+$/g, '')) !== fold(candidate)) return { text: result, doubt: '', ...between };
     }
     if (usable === undefined) throw new Error('The service found no usable translation.');
-    return { text: usable, doubt: source === 'en' ? '' : 'Possibly still English' };
+    return { text: usable, doubt: source === 'en' ? '' : 'Possibly still English', ...between };
   }
-}
-
-/** Finds translations that should be checked by a person. Returns entry index -> reason. */
-export function findSuspicious(entries: Entry[], source: string, target: string): Map<number, string> {
-  const reasons = new Map<number, string>();
-  if (source === target) return reasons;
-  const sourcesByText = new Map<string, Map<string, number[]>>();
-  entries.forEach((entry, i) => {
-    const from = fold(entry.get(source).trim());
-    const to = fold(entry.get(target).trim());
-    if (!from || !to || !LETTER.test(to)) return;
-    if (from === to) reasons.set(i, 'Same text as in the source language');
-    const bySource = sourcesByText.get(to) ?? new Map<string, number[]>();
-    sourcesByText.set(to, bySource.set(from, [...(bySource.get(from) ?? []), i]));
-  });
-  for (const bySource of sourcesByText.values()) {
-    if (bySource.size < 2) continue;
-    for (const i of [...bySource.values()].flat()) {
-      if (!reasons.has(i)) reasons.set(i, `Same translation for ${bySource.size} different source texts`);
-    }
-  }
-  return reasons;
 }

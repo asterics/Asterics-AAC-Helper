@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 from gridtranslate import nllb, providers
-from gridtranslate.gridfile import GridFile, choose_source, find_suspicious
+from gridtranslate.checks import find_suspicious, is_letter, split_letter
+from gridtranslate.gridfile import GridFile, choose_source
 from gridtranslate.languages import GOOGLE_LANGUAGES, NLLB_LANGUAGES, LANGUAGE_NAMES, canonical, is_language_code
 from gridtranslate.settings import Settings
 
@@ -83,6 +84,16 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(fake.translate("Bild 6", "de", "sq"), "Figura 6")
         self.assertEqual(fake.translate("31", "de", "sq"), "31")
         self.assertRaises(providers.ProviderError, fake.translate, "Pulli", "de", "sq")
+
+    def test_letters_stay(self):
+        fake = FakeLibre()
+        for text in ("D", "p", "Aa", "Z/z"):
+            self.assertEqual(fake.translate(text, "de", "sq"), text)
+        self.assertEqual(fake.translate("D (Igel)", "de", "sq"), "D (Iriq)")
+        self.assertTrue(is_letter("I", "de"))
+        self.assertFalse(is_letter("I", "en"))
+        self.assertFalse(is_letter("犬", "zh"))
+        self.assertIsNone(split_letter("you and I", "en"))
 
     def test_match_format(self):
         self.assertEqual(providers.match_format("Heute ist ", "Today,"), "Today ")

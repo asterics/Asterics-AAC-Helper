@@ -3,39 +3,121 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>TranslateGrid – engine test</title>
-    <style>
-      body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 1rem auto; padding: 0 1rem; color: #1f2d33; }
-      button, select, textarea, input { font: inherit; padding: 0.4rem; }
-      textarea { width: 100%; box-sizing: border-box; }
-      progress { width: 100%; }
-      table { border-collapse: collapse; width: 100%; }
-      td, th { border-bottom: 1px solid #d5dde0; padding: 0.3rem; text-align: left; }
-      .doubt { color: #8a5a00; }
-    </style>
+    <meta name="description" content="Translates communication grids of AsTeRICS Grid in the browser. No text leaves your device." />
+    <meta name="theme-color" content="#1f6f78" />
+    <title>TranslateGrid</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
-    <h1>TranslateGrid – engine test</h1>
-    <p>Test page for the core of the web app. The real user interface follows later.</p>
-    <p>
-      <label>From <select id="source"></select></label>
-      <label>into <select id="target"></select></label>
-      <button id="install"></button>
-      <button id="cancel" hidden>Cancel</button>
-      <button id="remove">Remove all models</button>
-    </p>
-    <progress id="progress" max="1" value="0" hidden></progress>
-    <p id="status" role="status"></p>
-    <p><label>Grid file (.grd, optional) <input id="file" type="file" accept=".grd,application/json" /></label></p>
-    <p><label>Texts, one per line <textarea id="texts" rows="8"></textarea></label></p>
-    <p>
-      <button id="translate">Translate</button>
-      <button id="save" hidden>Save grid file</button>
-    </p>
-    <table>
-      <thead><tr><th>Source text</th><th>Translation</th><th>Please check</th></tr></thead>
-      <tbody id="results"></tbody>
-    </table>
-    <script type="module" src="/src/testpage.ts"></script>
+    <header>
+      <h1>TranslateGrid</h1>
+      <nav aria-label="Pages">
+        <button id="nav-translate" aria-current="page">Translate</button>
+        <button id="nav-models">Language models</button>
+      </nav>
+      <p id="file-name"></p>
+      <div class="actions">
+        <button id="open" title="Open a .grd file (Ctrl+O)">Open…</button>
+        <button id="save" title="Save the translated file (Ctrl+S)" disabled>Save</button>
+      </div>
+      <input id="file" type="file" hidden />
+    </header>
+
+    <main id="start">
+      <section class="start">
+        <h2>Translate a communication grid</h2>
+        <ol>
+          <li>In AsTeRICS Grid, save a backup of your grids to a <code>.grd</code> file.</li>
+          <li>Open this file here, choose the languages and translate.</li>
+          <li>Check the translations, save the new file and restore it in AsTeRICS Grid.</li>
+        </ol>
+        <button id="open-start" class="primary">Open grid file…</button>
+        <p class="muted">or drop the file into this window</p>
+        <p class="privacy">The translation runs on this device. Your texts are not sent to any server.</p>
+      </section>
+    </main>
+
+    <main id="work" hidden>
+      <div class="steps">
+        <section class="card" aria-labelledby="h-languages">
+          <h2 id="h-languages">1. Languages</h2>
+          <p id="file-info" class="muted"></p>
+          <label for="source">Translate from</label>
+          <select id="source"></select>
+          <div class="row">
+            <span id="l-targets">Translate into</span>
+            <span class="links"><button id="targets-all" class="link">all</button> / <button id="targets-none" class="link">none</button></span>
+          </div>
+          <ul id="targets" role="group" aria-labelledby="l-targets"></ul>
+          <select id="add" aria-label="Add a language"></select>
+          <button id="remove-languages">Remove languages from file…</button>
+        </section>
+        <section class="card" aria-labelledby="h-translate">
+          <h2 id="h-translate">2. Translate</h2>
+          <p id="service" role="status"></p>
+          <button id="install" class="primary" hidden></button>
+          <label class="check"><input id="replace" type="checkbox" /> Replace existing translations</label>
+          <button id="translate" class="primary"></button>
+        </section>
+      </div>
+      <section class="card texts" aria-labelledby="h-texts">
+        <div class="tools">
+          <h2 id="h-texts">3. Check</h2>
+          <select id="view" aria-label="Language shown"></select>
+          <select id="filter" aria-label="Filter">
+            <option value="all">All texts</option>
+            <option value="missing">Missing</option>
+            <option value="new">New or changed</option>
+            <option value="failed">Failed</option>
+            <option value="check">Please check</option>
+          </select>
+          <input id="search" type="search" placeholder="Search…" aria-label="Search" />
+        </div>
+        <div class="scroll" id="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="pick"><input id="pick-all" type="checkbox" aria-label="Select all shown texts" /></th>
+                <th class="grid"><button data-sort="grid">Grid</button></th>
+                <th class="from"><button data-sort="from" id="head-from"></button></th>
+                <th class="to"><button data-sort="to" id="head-to"></button></th>
+                <th class="status"><button data-sort="status">Status</button></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p id="empty" class="muted" hidden></p>
+          <div id="more"></div>
+        </div>
+        <div class="row">
+          <span id="count" class="muted"></span>
+          <button id="again" title="Replaces the translation of the selected texts">Translate selected again</button>
+        </div>
+      </section>
+    </main>
+
+    <main id="models" hidden>
+      <section class="card">
+        <h2>Language models</h2>
+        <p>
+          The translation needs a model for each language and direction. It is downloaded once and then stays in this
+          browser. All languages are translated via English: German → Albanian needs “from German” and “into Albanian”.
+        </p>
+        <p id="storage" class="muted"></p>
+        <ul id="model-list"></ul>
+        <p class="muted">Models: Mozilla (Firefox), licence MPL-2.0.</p>
+      </section>
+    </main>
+
+    <footer id="bar" hidden>
+      <progress id="progress" max="1" aria-label="Progress"></progress>
+      <p id="message" role="status"></p>
+      <button id="stop">Stop</button>
+      <button id="close" aria-label="Close message">✕</button>
+    </footer>
+
+    <dialog id="dialog"></dialog>
+    <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>

@@ -38,3 +38,23 @@ export function languageLabel(code: string): string {
   if (name === code) return code;
   return name.endsWith(')') ? `${name.slice(0, -1)}, ${code})` : `${name} (${code})`;
 }
+
+const ownNames = new Map<string, Map<string, string>>();
+
+/** "Deutsch" -> "German" if the text is the name of a language, otherwise undefined. Uses the names the browser knows. */
+export function englishLanguageName(text: string, lang: string): string | undefined {
+  let own = ownNames.get(lang);
+  if (!own) {
+    own = new Map();
+    const display = new Intl.DisplayNames([lang], { type: 'language', fallback: 'none' });
+    // browsers without this language answer in another one
+    if (display.resolvedOptions().locale.split('-')[0] === lang.split('-')[0]) {
+      for (const [code, name] of names) {
+        const translated = name.includes('(') ? undefined : display.of(code);
+        if (translated) own.set(translated.toLowerCase(), name);
+      }
+    }
+    ownNames.set(lang, own);
+  }
+  return own.get(text.trim().toLowerCase());
+}

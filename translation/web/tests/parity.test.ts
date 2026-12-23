@@ -8,10 +8,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { findSuspicious, isLetter, splitLetter } from '../src/core/checks.ts';
 import { LANGUAGE_NAMES } from '../src/core/data.ts';
 import { chooseSource, GridFile } from '../src/core/gridfile.ts';
 import { canonical, isLanguageCode, languageLabel } from '../src/core/languages.ts';
-import { findSuspicious, isShortLabel, isUnusable, lowercaseLabel, matchFormat } from '../src/core/rules.ts';
+import { isShortLabel, isUnusable, lowercaseLabel, matchFormat } from '../src/core/rules.ts';
 import { SAMPLE } from './sample.ts';
 
 const python = ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).status === 0);
@@ -30,8 +31,9 @@ test('same results as the desktop app', { skip: !python && 'Python 3.10 or newer
       files.push(join(folder, name));
     }
     const texts = ['Igel', 'Fir tree', 'TV', 'iPad', "Don't", 'Ich habe Hunger', 'Ich habe großen Hunger', 'A', 'A (Deutsch)', 'Fir-Tree',
-      'May', "I'm", '31', 'Bild 6', 'Hallo!', 'Äpfel', 'ÄRGER', ' spielen ', 'a_b', 'x\ny', '', '...', 'İstanbul', 'Собака', '犬', 'Straße', '3D Bild'];
-    const pairs = texts.flatMap((s) => ['Play.', 'play', 'I', 'HELLO', '', ' "Hi", ', 'Well...', '¿Qué?', 'story 12;', 'ßa', '犬。', 'Unit-Format', '1.'].map((r) => [s, r] as const));
+      'May', "I'm", '31', 'Bild 6', 'Hallo!', 'Äpfel', 'ÄRGER', ' spielen ', 'a_b', 'x\ny', '', '...', 'İstanbul', 'Собака', '犬', 'Straße', '3D Bild', 'I', 'ä', 'Aa', 'Z/z', 'AA', 'я', 'Ж', 'א', 'D(Englisch) ',
+      '犬 (Hund)', 'Arbeitsblatt Z/z', 'you and I', 'Plan B', 'Bild 6 B', 'x B', 'a (b) (c)', 'A ( )', 'Haus\nTür C', 'Vitamin b', 'bla bla'];
+    const pairs = texts.flatMap((s) => ['Play.', 'play', 'I', 'HELLO', '', ' "Hi", ', 'Well...', '¿Qué?', 'story 12;', 'ßa', '犬。', 'Unit-Format', '1.', 'x x', 'x x:'].map((r) => [s, r] as const));
     const codes = [...Object.keys(LANGUAGE_NAMES), 'de_AT', 'nb', 'zh-CN', 'zh-Hant', 'en-GB', 'url', 'id', 'constructor', 'iw', '', 'x'];
 
     const run = spawnSync(python!, [join(import.meta.dirname, 'parity.py')], {
@@ -67,6 +69,7 @@ test('same results as the desktop app', { skip: !python && 'Python 3.10 or newer
       assert.equal(isShortLabel(t), expected.short[i], t);
       assert.equal(lowercaseLabel(t), expected.lower[i], t);
     });
+    assert.deepEqual(texts.flatMap((t) => ['de', 'en'].map((l) => [isLetter(t, l), Object.values(splitLetter(t, l) ?? {})])), expected.letters);
     assert.deepEqual(codes.map((c) => [canonical(c), isLanguageCode(c), languageLabel(c)]), expected.codes);
   } finally {
     rmSync(folder, { recursive: true });
