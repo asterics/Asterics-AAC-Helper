@@ -52,6 +52,8 @@ header :focus-visible { outline-color: #fff; }
 #file-name { flex: 1; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; gap: 0.5rem; }
 
+#update { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 1rem; background: var(--card); border-bottom: 3px solid var(--link); }
+
 main { flex: 1; min-height: 0; padding: 1rem; overflow: auto; }
 #start { display: grid; place-items: center; }
 .start { display: grid; gap: 1rem; max-width: 42rem; padding: clamp(1.2rem, 5vw, 2.5rem); background: var(--card); border: 2px dashed var(--control); border-radius: 12px; }

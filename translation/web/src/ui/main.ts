@@ -7,6 +7,7 @@ import { Translator } from '../core/rules.ts';
 import type { ModelInfo } from '../core/types.ts';
 import { keepStorage, OfflineEngine } from '../engine/client.ts';
 import type { InstalledModel } from '../engine/store.ts';
+import { startPwa } from '../pwa/pwa.ts';
 import { ask, askLanguagesToRemove, tell } from './dialogs.ts';
 import { $, fillSelect, h, megabytes, plural } from './dom.ts';
 import { showModels } from './modelpage.ts';
@@ -16,8 +17,8 @@ const button = (id: string) => $<HTMLButtonElement>(id);
 const select = (id: string) => $<HTMLSelectElement>(id);
 const replace = $<HTMLInputElement>('replace');
 
-// ?models=https://… uses another server for the models
-const engine = new OfflineEngine(new URLSearchParams(location.search).get('models') ?? undefined);
+// The models are next to the app, or at the address VITE_MODELS (see README). ?models=https://… is for trying another one.
+const engine = new OfflineEngine(new URLSearchParams(location.search).get('models') || import.meta.env.VITE_MODELS || undefined);
 let translator = new Translator(engine.translate);
 let catalogue = new Catalogue([]);
 let installed = new Map<string, InstalledModel>();
@@ -376,3 +377,4 @@ addEventListener('beforeunload', (event) => {
 
 refresh();
 void modelsLoaded.then(refresh);
+startPwa(openFile);

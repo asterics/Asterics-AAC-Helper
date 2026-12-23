@@ -1,6 +1,8 @@
 """Copies translation models of Mozilla into public/models, from where the app offers them for download.
 
     python tools/fetch_models.py de sq es     languages to add, each for both directions if available
+    python tools/fetch_models.py --published  the languages in languages.txt, as on the published website
+    python tools/fetch_models.py --all        all languages, about 2 GB: only for your own server
     python tools/fetch_models.py              updates the languages that are already there
     python tools/fetch_models.py --list       shows all languages with their size
 
@@ -17,10 +19,11 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WEB.parent))
-from gridtranslate.languages import canonical, language_label  # noqa: E402
+from gridtranslate.languages import LANGUAGE_NAMES, canonical, language_label  # noqa: E402
 
 REGISTRY = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json"
 TARGET = WEB / "public" / "models"
+LIMIT = 950e6  # bytes
 FILE_TYPES = {"model": "model", "lexicalShortlist": "lex", "vocab": "vocab", "srcVocab": "srcvocab",
               "trgVocab": "trgvocab"}
 
@@ -91,7 +94,13 @@ def main():
         return
     index = TARGET / "index.json"
     present = json.loads(index.read_text(encoding="utf-8")) if index.exists() else []
-    wanted = {canonical(code) for code in sys.argv[1:]} - {"en"}
+    codes = sys.argv[1:]
+    if codes == ["--published"]:
+        lines = (WEB / "languages.txt").read_text(encoding="utf-8").splitlines()
+        codes = " ".join(line for line in lines if not line.startswith("#")).split()
+    elif codes == ["--all"]:
+        codes = [c for key in released for c in key if c in LANGUAGE_NAMES]
+    wanted = {canonical(code) for code in codes} - {"en"}
     unknown = wanted - {c for key in released for c in key}
     if unknown:
         sys.exit(f"There are no models for: {', '.join(sorted(unknown))}. See --list.")
@@ -104,6 +113,10 @@ def main():
     index.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
     size = sum(f["size"] for m in result for f in m["files"].values())
     print(f"{len(result)} models for {', '.join(sorted(wanted))}: {size / 1e6:.0f} MB in {TARGET}")
+    if size > LIMIT:
+        print("Warning: this is too much for GitHub Pages, which allows 1 GB.")
+        if sys.argv[1:] == ["--published"]:
+            sys.exit(1)
 
 
 if __name__ == "__main__":
