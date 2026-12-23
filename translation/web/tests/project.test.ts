@@ -58,6 +58,25 @@ test('removing languages keeps the marks of the others', () => {
   assert.ok(project.unsaved);
 });
 
+test('work can be continued later', () => {
+  const project = open();
+  const [apple, apples, hello] = project.jobs();
+  project.edit(project.file.entries[0]!, 'en', 'Start page');
+  // this entry has no text any more and is not found again, which must not mix up the others
+  project.file.entries[1]!.set('de', '');
+  project.edit(project.file.entries[1]!, 'en', '');
+  project.setTranslated(apple!, { text: 'Apple', doubt: 'Possibly still English', english: 'Apple' });
+  project.setFailed(hello!, 'No result');
+  project.edit(apples!.entry, 'en', 'Apples');
+  project.targets.set('sq', true);
+  const again = Project.restore(structuredClone(project.snapshot()));
+  assert.equal(again.file.entries.length, project.file.entries.length - 1);
+  const states = (p: Project) => p.file.entries.filter((e) => e.languages().length).map((e) => [e.get('de'), e.get('en'), p.status(e, 'en')]);
+  assert.deepEqual(states(again), states(project));
+  assert.deepEqual([again.source, again.name, [...again.targets], again.unsaved], ['de', 'school.grd', [['en', true], ['sq', true]], true]);
+  assert.equal(again.file.serialize(), project.file.serialize());
+});
+
 test('name of the saved file', () => {
   const project = open();
   assert.equal(project.saveName, 'school.translated.grd');

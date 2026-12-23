@@ -1,6 +1,6 @@
 /** An opened file with the chosen languages and the state of every translation. Has no browser functions. */
 import { findSuspicious } from './checks.ts';
-import { chooseSource, type Entry, type GridFile } from './gridfile.ts';
+import { chooseSource, type Entry, GridFile } from './gridfile.ts';
 import type { Translation } from './rules.ts';
 
 export type State = 'missing' | 'new' | 'failed' | 'check' | 'available';
@@ -28,6 +28,18 @@ interface Mark {
   english?: string | undefined;
 }
 
+/** Everything that is needed to continue later. Contains only simple values. */
+export interface Snapshot {
+  name: string;
+  content: string;
+  source: string;
+  targets: [lang: string, on: boolean][];
+  marks: [entry: number, lang: string, mark: Mark][];
+}
+
+/** The entries that are found again when the file is read: those with a text. */
+const readable = (file: GridFile) => file.entries.filter((entry) => entry.languages().length);
+
 export class Project {
   readonly file: GridFile;
   name: string;
@@ -49,6 +61,24 @@ export class Project {
       if (lang === this.source) continue;
       this.targets.set(lang, count < coverage.get(this.source)! && supported(this.source, lang));
     }
+  }
+
+  snapshot(): Snapshot {
+    return {
+      name: this.name, content: this.file.serialize(), source: this.source, targets: [...this.targets],
+      marks: readable(this.file).flatMap((entry, i) =>
+        [...(this.marks.get(entry) ?? [])].map(([lang, mark]): Snapshot['marks'][number] => [i, lang, { ...mark }])),
+    };
+  }
+
+  static restore({ name, content, source, targets, marks }: Snapshot): Project {
+    const project = new Project(new GridFile(content), name, () => false);
+    project.source = source;
+    project.targets.clear();
+    for (const [lang, on] of targets) project.targets.set(lang, on);
+    for (const [i, lang, mark] of marks) project.mark(project.file.entries[i]!, lang, mark);
+    project.unsaved = true;
+    return project;
   }
 
   get selectedTargets(): string[] {

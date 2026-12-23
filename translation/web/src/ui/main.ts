@@ -8,6 +8,7 @@ import type { ModelInfo } from '../core/types.ts';
 import { keepStorage, OfflineEngine } from '../engine/client.ts';
 import type { InstalledModel } from '../engine/store.ts';
 import { startPwa } from '../pwa/pwa.ts';
+import { Autosave, type SavedWork } from './autosave.ts';
 import { ask, askLanguagesToRemove, tell } from './dialogs.ts';
 import { $, fillSelect, h, megabytes, plural } from './dom.ts';
 import { showModels } from './modelpage.ts';
@@ -29,6 +30,16 @@ let page: 'translate' | 'models' = 'translate';
 let missing: ModelInfo[] = [];
 let stop = new AbortController();
 const table = new TextTable((edited) => (edited ? refresh() : updateAgain()));
+
+const autosave = new Autosave(
+  () => (project?.unsaved ? { view: table.target, snapshot: project.snapshot() } : undefined),
+  () => {
+    if (saveWarned) return;
+    saveWarned = true;
+    showBar('bad', 'Your work can’t be stored automatically in this browser. Please save it as a file regularly.');
+  },
+);
+let saveWarned = false;
 
 // ---------- messages ----------
 
@@ -117,12 +128,45 @@ async function openFile(file: File): Promise<void> {
     return;
   }
   await modelsLoaded;
-  project = new Project(grid, file.name, (from, to) => catalogue.supports(from, to));
+  autosave.clear();
+  startProject(new Project(grid, file.name, (from, to) => catalogue.supports(from, to)));
+}
+
+function startProject(opened: Project, view = ''): void {
+  project = opened;
   table.selected.clear();
   replace.checked = false;
   showBar('', '');
   showPage('translate');
-  showTexts();
+  showTexts(view);
+}
+
+/** Lists the work of pages that were closed before it was saved. */
+async function showClosedWork(): Promise<void> {
+  const works = await autosave.closed();
+  $('closed-work').hidden = !works.length;
+  const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  $('closed-list').replaceChildren(...works.map((work) => h('li', {},
+    h('span', {}, `${work.snapshot.name}, ${time.format(work.time)}`),
+    h('button', { className: 'primary', onclick: () => continueWork(work) }, 'Continue'),
+    h('button', { onclick: () => discardWork(work) }, 'Delete'))));
+}
+
+async function continueWork(work: SavedWork): Promise<void> {
+  if (busy || project) return;
+  if (!(await autosave.take(work))) {
+    await tell('Already open', 'This work was opened in another tab or window.');
+    return showClosedWork();
+  }
+  await modelsLoaded;
+  startProject(Project.restore(work.snapshot), work.view);
+}
+
+async function discardWork(work: SavedWork): Promise<void> {
+  const text = `The unsaved changes in ${work.snapshot.name} will be deleted. This can’t be undone.`;
+  if (!(await ask('Delete unsaved work?', text, [['delete', 'Delete']]))) return;
+  await autosave.discard(work);
+  await showClosedWork();
 }
 
 function chooseFile(): void {
@@ -139,6 +183,7 @@ function save(): void {
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   project.unsaved = false;
+  autosave.clear();
   showBar('good', `Saved as ${name} in your downloads. You can now restore this file in AsTeRICS Grid.`);
   refresh();
 }
@@ -236,6 +281,7 @@ async function translate(jobs: Job[]): Promise<void> {
     }
     done++;
     table.refreshEntry(job.entry, job.target);
+    autosave.changed();
   }
   busy = '';
   table.lock(false);
@@ -277,6 +323,7 @@ function refresh(): void {
   document.title = project ? `${project.name}${project.unsaved ? ' *' : ''} – TranslateGrid` : 'TranslateGrid';
   $('file-name').textContent = project ? `${project.name}${project.unsaved ? ' · not saved' : ''}` : '';
   if (!project) return;
+  if (project.unsaved) autosave.changed();
 
   const coverage = project.file.coverage();
   $('file-info').textContent = `${plural(project.file.gridCount, 'grid')} with ${plural(project.file.entries.length, 'text')}`;
@@ -378,3 +425,4 @@ addEventListener('beforeunload', (event) => {
 refresh();
 void modelsLoaded.then(refresh);
 startPwa(openFile);
+showClosedWork().catch((error) => console.warn('No automatic saving:', error));

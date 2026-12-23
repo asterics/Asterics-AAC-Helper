@@ -93,6 +93,9 @@ files that are still missing. Models that users already have keep working in any
   server. The app offers exactly the languages in the `index.json` there. `public/models` is not part of the repository.
 - **Storage:** models are downloaded on request, checked with a checksum and kept in the private storage of the browser.
   The browser may delete them if storage gets low; the app asks it not to.
+- **Automatic saving:** unsaved work is kept in the browser every two seconds. If the page was closed before saving, the
+  start page offers to continue or delete it. It is deleted as soon as the work is saved as a file. On shared devices,
+  save or delete the work at the end, because others can open it in the same browser.
 - **Label rules:** the same as in the desktop app. Short labels are translated into English with a more thorough search.
 - **Address:** the page needs `https://` or `localhost`, otherwise browsers block the storage.
 
