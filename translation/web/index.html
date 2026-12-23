@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TranslateGrid – engine test</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 1rem auto; padding: 0 1rem; color: #1f2d33; }
+      button, select, textarea, input { font: inherit; padding: 0.4rem; }
+      textarea { width: 100%; box-sizing: border-box; }
+      progress { width: 100%; }
+      table { border-collapse: collapse; width: 100%; }
+      td, th { border-bottom: 1px solid #d5dde0; padding: 0.3rem; text-align: left; }
+      .doubt { color: #8a5a00; }
+    </style>
+  </head>
+  <body>
+    <h1>TranslateGrid – engine test</h1>
+    <p>Test page for the core of the web app. The real user interface follows later.</p>
+    <p>
+      <label>From <select id="source"></select></label>
+      <label>into <select id="target"></select></label>
+      <button id="install"></button>
+      <button id="cancel" hidden>Cancel</button>
+      <button id="remove">Remove all models</button>
+    </p>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <p id="status" role="status"></p>
+    <p><label>Grid file (.grd, optional) <input id="file" type="file" accept=".grd,application/json" /></label></p>
+    <p><label>Texts, one per line <textarea id="texts" rows="8"></textarea></label></p>
+    <p>
+      <button id="translate">Translate</button>
+      <button id="save" hidden>Save grid file</button>
+    </p>
+    <table>
+      <thead><tr><th>Source text</th><th>Translation</th><th>Please check</th></tr></thead>
+      <tbody id="results"></tbody>
+    </table>
+    <script type="module" src="/src/testpage.ts"></script>
+  </body>
+</html>

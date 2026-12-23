@@ -10,3 +10,6 @@ credentials.py
 *.onnx
 .venv-*/
 __pycache__/
+!translation/web/*.json
+translation/web/dist/
+translation/web/public/models/
