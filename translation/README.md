@@ -51,6 +51,8 @@ You can also add a file name to open it directly: `python translateGrid.py my-ba
 **Please let someone who speaks the language check the result.** Labels often consist of a single word, and without
 context automatic translations are often wrong.
 
+For large or important grids, [Claude Code can review the translations in the context of the boards](../.claude/skills/improve-grid-translations/README.md) (needs a Claude account, texts are sent to Anthropic).
+
 ### Finding mistakes
 
 | Filter | Shows |
